@@ -1,0 +1,9 @@
+# programa pronto e instalador (saem do codigo/compilar.sh e do codigo/instalador.iss)
+/*.exe
+/*.dll
+/*.config
+
+# danças e ícone: são de outros autores, não publicar sem autorização
+*.webm
+*.mp4
+codigo/icone.ico

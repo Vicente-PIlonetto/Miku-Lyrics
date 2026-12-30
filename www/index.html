@@ -1,0 +1,76 @@
+<!-- MinenkoY -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Miku Lyrics</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="bg">
+    <div class="bg-cover" id="cover0"></div>
+    <div class="bg-cover" id="cover1"></div>
+    <video id="bg-live" loop muted playsinline></video>
+    <div id="bg-custom"></div>
+    <video id="bg-video" loop muted autoplay playsinline></video>
+    <div id="bg-shade"></div>
+    <div id="bg-dim"></div>
+    <div id="bg-pulse"></div>
+  </div>
+
+  <canvas id="bars"></canvas>
+
+  <div id="stage">
+    <aside id="left">
+      <div id="art">
+        <video id="art-video" loop muted playsinline></video>
+      </div>
+      <div id="info">
+        <div id="meta">
+          <div id="title"></div>
+          <div id="artist"></div>
+        </div>
+        <div id="progress">
+          <div id="progress-track"><div id="progress-fill"></div></div>
+          <div id="progress-time"><span id="time-cur">0:00</span><span id="time-total">0:00</span></div>
+          <div id="controls">
+            <button data-cmd="prev"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM19.5 5v14L9 12z"/></svg></button>
+            <button data-cmd="toggle" id="ctl-toggle"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 4.5v15L19.5 12z"/><path class="i-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg></button>
+            <button data-cmd="next"><svg viewBox="0 0 24 24"><path d="M16.5 5H19v14h-2.5zM4.5 5v14L15 12z"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <section id="right">
+      <div id="lyrics-viewport">
+        <div id="lyrics-content"></div>
+      </div>
+      <div id="no-lyrics">
+        <div id="nl-title"></div>
+        <div id="nl-artist"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="miku"><div id="miku-glow"></div><video id="miku-video" loop muted playsinline preload="auto"></video><canvas id="miku-canvas" width="736" height="672"></canvas></div>
+
+  <div id="grain"></div>
+
+  <div id="status" class="disconnected"></div>
+
+  <button id="engrenagem" title="Opções"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.300h-4l-.4 2.600a7.500 7.500 0 0 0-1.700 1l-2.500-1-2 3.500L6.600 11a7.600 7.600 0 0 0 0 2l-2.100 1.600 2 3.500 2.500-1a7.500 7.500 0 0 0 1.700 1l.4 2.600h4l.4-2.600a7.500 7.500 0 0 0 1.700-1l2.500 1 2-3.500zM13 15.500a3.500 3.500 0 1 1 0-7 3.500 3.500 0 0 1 0 7z"/></svg></button>
+  <script src="padroes.js"></script>
+  <script src="ponte.js"></script>
+  <script src="spring.js"></script>
+  <script src="scroll-controller.js"></script>
+  <script src="lyrics-engine.js"></script>
+  <script src="background.js"></script>
+  <script src="mock-data.js"></script>
+  <script src="media-native.js"></script>
+  <script src="dance.js"></script>
+  <script src="controle.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

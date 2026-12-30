@@ -1,0 +1,8 @@
+Miku Lyrics - app para Windows
+Desenvolvido por Vicente Pilonetto
+
+Página e letras: feitas a partir de Live-Lyrics-for-Wallpaper-Engine, de am1dreaming (licença MIT, veja LICENSE-Live-Lyrics.txt)
+Danças de Ellen, Rina e Kiana: awy0y (Steam Workshop). A dança da Miku também veio do Steam Workshop.
+As personagens pertencem aos seus donos. As danças são para uso pessoal: para publicar ou vender, peça autorização aos autores.
+Letras: lrclib.net
+Exibição: Microsoft Edge WebView2 (veja LICENSE-WebView2.txt)
