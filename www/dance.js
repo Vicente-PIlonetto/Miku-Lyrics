@@ -36,9 +36,9 @@ window.Dance = (function () {
     ["rina", 229.167, 5.43, 0.735, 1.0499999999999998, 0],
     ["rina", 234.602, 11.96, 0.222, 1.1955, 0],
   ];
-  // the video without the frame leaves out two poses that could not be cut out cleanly
+  // the video without the frame leaves out the poses that could not be cut out cleanly
   if (window.App && App.cut) {
-    const skip = [11, 17], len = POSES.map((p, i) => (i + 1 < POSES.length ? POSES[i + 1][1] - p[1] : p[2])); let at = 0;
+    const skip = [8, 11, 14, 16, 17, 21], len = POSES.map((p, i) => (i + 1 < POSES.length ? POSES[i + 1][1] - p[1] : p[2])); let at = 0;
     const kept = POSES.map((p, i) => { if (skip.includes(i)) return null; const r = p.slice(); r[1] = at; at += len[i]; return r; }).filter(Boolean);
     POSES.splice(0, POSES.length, ...kept);
   }

@@ -11,6 +11,7 @@
   video.src = App.cut ? "dancer-solo.webm" : VIDEOS[quality]; // cut: just her, without the frame behind
   document.body.classList.add("q-" + quality, App.wallpaper ? "papel" : "janela");
   if (App.solo) document.documentElement.classList.add("so-mina");
+  if (App.cut) document.documentElement.classList.add("sem-moldura");
 
   window.wallpaperMediaIntegration = { PLAYBACK_STOPPED: 0, PLAYBACK_PLAYING: 1, PLAYBACK_PAUSED: 2 };
   for (const [name, key] of [["MediaProperties", "props"], ["MediaThumbnail", "thumb"], ["MediaTimeline", "time"], ["MediaPlayback", "state"], ["Audio", "audio"]])

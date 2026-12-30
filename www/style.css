@@ -683,3 +683,4 @@ body.q-maxima .bg-cover { display: none; }
 html.so-mina, html.so-mina body { background: transparent; }
 html.so-mina #bg, html.so-mina #bars, html.so-mina #stage, html.so-mina #engrenagem, html.so-mina #grain { display: none !important; }
 html.so-mina #miku { left: 4vw; bottom: 2vh; height: 92vh; }
+html.sem-moldura #miku-glow { display: none; }
