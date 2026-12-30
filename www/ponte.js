@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const host = window.chrome && chrome.webview, on = {}, q = new URLSearchParams(location.search);
-  const VIDEOS = { alta: "dancer-alta.webm", media: "dancer-media.webm", leve: "dancer-leve.webm" };
+  const VIDEOS = { maxima: "dancer-alta.webm", alta: "dancer-alta.webm", media: "dancer-media.webm", leve: "dancer-leve.webm" };
   const quality = VIDEOS[q.get("q")] ? q.get("q") : "alta";
   window.App = { quality, wallpaper: q.get("modo") === "papel", send: (t, d) => host && host.postMessage(Object.assign({ t }, d)) };
   const video = document.getElementById("miku-video"); let noVideo = false, sent = null, view = "tudo";
@@ -42,6 +42,8 @@
       const girls = show === "tudo" && all && !noVideo && ["castMiku", "castEllen", "castKiana", "castRina"].some((k) => p[k].value);
       document.body.classList.toggle("sem-minas", !girls); Dance.set("off", !girls);
       document.body.classList.toggle("so-letra", show === "letra"); document.body.classList.toggle("so-capa", show === "capa");
+      const still = !!(p.letraFixa && p.letraFixa.value);
+      document.body.classList.toggle("letra-fixa", still); Dance.set("still", still); ScrollController.setPaged(still);
       if (show !== view) { view = show; dispatchEvent(new Event("resize")); LyricsEngine.forceSnap(); }
     },
     clique(m) { const b = document.elementFromPoint(m.x, m.y), c = b && b.closest("#controls button"); if (c) { c.classList.add("tocado"); setTimeout(() => c.classList.remove("tocado"), 180); c.click(); } },

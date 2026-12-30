@@ -43,7 +43,7 @@ window.Dance = (function () {
   // two players: one dances, the other waits, already parked on the next pose
   let v = document.getElementById("miku-video"), spare = v.cloneNode();
   spare.id = "miku-video2"; v.after(spare);
-  const cfg = { sync: true, motion: 1, bpm: 120, glow: 1, glowBeats: 2, walk: 8, pose: 4, hipMs: 0, turn: 16, bars: 0.7, off: false, color: [255, 255, 255], miku: true, ellen: true, kiana: true, rina: true };
+  const cfg = { sync: true, motion: 1, bpm: 120, glow: 1, glowBeats: 2, walk: 8, pose: 4, hipMs: 0, turn: 16, bars: 0.7, off: false, still: false, color: [255, 255, 255], miku: true, ellen: true, kiana: true, rina: true };
   let pose = 0;
   // hip swings done so far: whole number = hips fully to one side, which must land on a beat
   const swings = () => (v.currentTime * BASE_BPM / 60 - poseStart(pose) - HIPS[pose][0]) / HIPS[pose][1];
@@ -207,7 +207,7 @@ window.Dance = (function () {
     const vw = innerWidth, cs = getComputedStyle(el), ox = new DOMMatrix(getComputedStyle(stageEl).transform).m41;
     const mx = parseFloat(cs.getPropertyValue("--miku-x")) * vw / 100 || 0, w = el.offsetWidth, p = SPOTS[i];
     const end = left.offsetLeft + ox + left.offsetWidth, home = right.offsetLeft + ox, wl = view.offsetWidth;
-    const pad = (vw - end - w - wl) / 3, swap = p.side === "C" && pad >= 0; // too little room: stay on the right
+    const pad = (vw - end - w - wl) / 3, swap = p.side === "C" && pad >= 0 && !cfg.still; // too little room, or lyrics that must not move: stay on the right
     const slot = swap ? end + pad : vw - mx - w;
     const room = Math.max(0, innerHeight - (parseFloat(cs.bottom) || 0) - el.offsetHeight * p.size);
     return { side: swap ? "C" : "R", x: slot + w * (1 - p.size) * (p.fx - 0.5), y: -room * p.fy, size: p.size, L: swap ? slot + w + pad - home : 0 };
@@ -273,6 +273,7 @@ window.Dance = (function () {
     // words hop together, exactly on the beat; with the PC silent there is no beat to hear, so they stay put
     onBeat += ((playing && confident && performance.now() - lastLoud < 700 ? 1 : 0) - onBeat) * 0.05;
     hit *= onBeat;
+    if (cfg.still) return;
     const m = playing ? cfg.motion : 0;
     const sway = Math.sin(beat * Math.PI / 2);
     // only on the lines being sung: on the whole list it restyled every letter of the song each frame
@@ -330,7 +331,7 @@ window.Dance = (function () {
     onAudio, go,
     setPlaying: (p, k) => { asked = !!p; known = !!k; },
     newTrack: () => { filled = 0; head = 0; confident = false; phaseErr = 0; },
-    set: (k, x) => { cfg[k] = x; },
+    set: (k, x) => { if (k === "still" && x !== cfg.still) pos = null; cfg[k] = x; },
     debug: () => ({ bpm: +bpm.toFixed(1), confident, playing, silent: performance.now() - lastLoud > 700, beat, rate: +rate.toFixed(2), vt: v.currentTime, spot: spot + (pos ? pos.side : ""), paused: v.paused, err: v.error && v.error.message, frames, swaps, missed, pose, who, off: +wrap(hipBeat - swings()).toFixed(3) }),
   };
 })();

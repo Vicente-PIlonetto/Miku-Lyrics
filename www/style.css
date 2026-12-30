@@ -669,3 +669,12 @@ body.so-capa #right * { visibility: hidden !important; }
 body.so-capa #left { align-items: center; }
 body.so-capa #art, body.so-capa #progress { width: min(56vh, 70vw); }
 body.so-capa #info { align-items: center; text-align: center; opacity: .85; }
+
+/* ---- fixed lyrics: straight, still, same size; only the word being sung lights up ---- */
+body.letra-fixa .line { transform: none !important; animation: none; transition: opacity .2s; }
+body.letra-fixa .wg, body.letra-fixa .ltr { transform: none !important; }
+
+/* ---- quality "Máxima": living background instead of the still blurred cover ---- */
+#bg-vivo { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
+body.q-maxima #bg-vivo { display: block; }
+body.q-maxima .bg-cover { display: none; }

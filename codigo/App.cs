@@ -62,7 +62,7 @@ class Ajustes
     }
     public T Get<T>(string k, T d) { object o; if (!v.TryGetValue(k, out o) || o == null) return d; try { return (T)Convert.ChangeType(o, typeof(T)); } catch { return d; } }
     public void Set(string k, object x) { v[k] = x; try { Directory.CreateDirectory(Dir); File.WriteAllText(FileName, new JavaScriptSerializer().Serialize(v)); } catch { } }
-    static readonly string[] Page = { "garotas", "mostrar", "castMiku", "castEllen", "castKiana", "castRina", "beatBars", "mikuSize", "lyricsOffset", "lyricsMotion", "castTurn" };
+    static readonly string[] Page = { "garotas", "mostrar", "letraFixa", "castMiku", "castEllen", "castKiana", "castRina", "beatBars", "mikuSize", "lyricsOffset", "lyricsMotion", "castTurn" };
     public Dictionary<string, object> ForPage() { return Page.Where(v.ContainsKey).ToDictionary(k => k, k => v[k]); }
 }
 
@@ -72,7 +72,8 @@ class Tray : Form
     readonly Ajustes cfg = new Ajustes();
     readonly NotifyIcon icon = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip { ShowImageMargin = true };
-    readonly Tela tela; readonly Som som; readonly Musica musica;
+    readonly Tela tela; Tela letra, alvo; // letra: the second window, when cover and lyrics are apart; alvo: the window the menu is about
+    readonly Icon ico; readonly Som som; readonly Musica musica;
     readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 1000 };
     static readonly int TaskbarCreated = Win.RegisterWindowMessage("TaskbarCreated");
     bool leaving;
@@ -82,34 +83,53 @@ class Tray : Form
         // never shown; must stay a plain top-level window or broadcast messages do not reach it
         FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; Location = new Point(-32000, -32000); Size = new Size(1, 1);
         CreateHandle();
-        var ico = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        tela = new Tela(cfg, ico);
-        tela.Message += OnPage; tela.FormClosed += delegate { if (!leaving) Quit(); };
-        som = new Som(b => tela.Post("{\"t\":\"audio\",\"b\":" + Quote(b) + "}"));
+        ico = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        alvo = tela = new Tela(cfg, ico, null);
+        tela.Message += (t, m) => OnPage(tela, t, m); tela.FormClosed += delegate { if (!leaving) Quit(); };
+        som = new Som(b => Post("{\"t\":\"audio\",\"b\":" + Quote(b) + "}"));
         var js = new JavaScriptSerializer { MaxJsonLength = 40000000 };
-        musica = new Musica(m => tela.Post(js.Serialize(m)));
+        musica = new Musica(m => Post(js.Serialize(m)));
         icon.Icon = ico; icon.Text = "Miku Lyrics"; icon.Visible = true; icon.ContextMenuStrip = menu;
+        icon.MouseDown += delegate { alvo = tela; };
         icon.DoubleClick += delegate { ShowWindow(); };
         menu.Opening += delegate { Build(); }; Build();
-        watch.Tick += delegate { bool p = tela.CheckHidden(); som.Paused = p; }; watch.Start();
-        tela.Open();
+        watch.Tick += delegate { var l = letra; bool p = tela.CheckHidden(), q = l == null || l.CheckHidden(); som.Paused = p && q; }; watch.Start();
+        tela.Open(); Windows();
         if (tela.Papel && Process.GetProcessesByName("wallpaper64").Length + Process.GetProcessesByName("wallpaper32").Length > 0)
             icon.ShowBalloonTip(6000, "Miku Lyrics", "O Wallpaper Engine também está aberto. Feche ele para não gastar o PC em dobro.", ToolTipIcon.Info);
     }
     protected override void SetVisibleCore(bool value) { base.SetVisibleCore(false); }
     static string Quote(string s) { return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; }
 
-    void OnPage(string t, Dictionary<string, object> m)
+    void Post(string json) { tela.Post(json); var l = letra; if (l != null) l.Post(json); }
+    void PostSettings() { tela.PostSettings(); if (letra != null) letra.PostSettings(); }
+
+    // Opens or closes the lyrics window to match the chosen mode.
+    void Windows()
     {
-        if (t == "pronto") { tela.PostSettings(); musica.Resend(); }
+        bool want = tela.Apart;
+        if (want && letra == null)
+        {
+            var l = letra = new Tela(cfg, ico, "letra."); l.Message += (t, m) => OnPage(l, t, m);
+            l.FormClosed += delegate { if (letra != l) return; letra = null; alvo = tela; if (!leaving) { cfg.Set("mostrar", "tudo"); PostSettings(); tela.Fit(); } }; // closed by its X: together again
+            l.Open();
+        }
+        else if (!want && letra != null) { var l = letra; letra = null; alvo = tela; l.Finish(); }
+        PostSettings(); tela.Fit();
+    }
+
+    void OnPage(Tela from, string t, Dictionary<string, object> m)
+    {
+        if (t == "pronto") { from.PostSettings(); musica.Resend(); }
         else if (t == "musica") musica.Command(Convert.ToString(m["c"]));
-        else if (t == "menu") { Build(); Win.SetForegroundWindow(Handle); menu.Show(Cursor.Position); }
+        else if (t == "menu") { alvo = from; Build(); Win.SetForegroundWindow(Handle); menu.Show(Cursor.Position); }
     }
 
     void ShowWindow()
     {
         if (tela.Papel) return;
         if (tela.WindowState == FormWindowState.Minimized) tela.WindowState = FormWindowState.Normal;
+        if (letra != null) { if (letra.WindowState == FormWindowState.Minimized) letra.WindowState = FormWindowState.Normal; letra.Show(); letra.Activate(); }
         tela.Show(); tela.Activate();
     }
 
@@ -125,7 +145,7 @@ class Tray : Form
     void Encerrar()
     {
         if (leaving) return; leaving = true;
-        watch.Stop(); som.Stop(); musica.Stop(); icon.Visible = false; icon.Dispose(); tela.Finish(); Program.Release();
+        watch.Stop(); som.Stop(); musica.Stop(); icon.Visible = false; icon.Dispose(); if (letra != null) letra.Finish(); tela.Finish(); Program.Release();
     }
     void Restart()
     {
@@ -141,31 +161,31 @@ class Tray : Form
     ToolStripMenuItem Group(string text, params ToolStripItem[] items) { var g = new ToolStripMenuItem(text); g.DropDownItems.AddRange(items); return g; }
     ToolStripMenuItem Page(string text, string key, object val, object def)
     {
-        return Item(text, Convert.ToString(cfg.Get<object>(key, def)) == Convert.ToString(val), () => { cfg.Set(key, val); tela.PostSettings(); });
+        return Item(text, Convert.ToString(cfg.Get<object>(key, def)) == Convert.ToString(val), () => { cfg.Set(key, val); PostSettings(); });
     }
     // With all of them off, choosing one brings back that one alone.
     ToolStripMenuItem Girl(string name, string key)
     {
         bool all = cfg.Get("garotas", true), on = all && cfg.Get(key, true);
-        return Item(name, on, () => { if (!all) { foreach (var k in Cast) cfg.Set(k, false); cfg.Set("garotas", true); } cfg.Set(key, !on); tela.PostSettings(); });
+        return Item(name, on, () => { if (!all) { foreach (var k in Cast) cfg.Set(k, false); cfg.Set("garotas", true); } cfg.Set(key, !on); PostSettings(); });
     }
     ToolStripMenuItem AllGirls()
     {
         bool on = Girls; return Item("Mostrar as garotas", on, () =>
         {
             if (!on && !Cast.Any(k => cfg.Get(k, true))) foreach (var k in Cast) cfg.Set(k, true);
-            cfg.Set("garotas", !on); tela.PostSettings();
+            cfg.Set("garotas", !on); PostSettings();
         });
     }
     static readonly string[] Cast = { "castMiku", "castEllen", "castKiana", "castRina" };
     bool Girls { get { return cfg.Get("garotas", true) && Cast.Any(k => cfg.Get(k, true)); } }
-    ToolStripMenuItem Show_(string text, string what) { return Item(text, cfg.Get("mostrar", "tudo") == what, () => { cfg.Set("mostrar", what); tela.PostSettings(); tela.Fit(); }); }
+    ToolStripMenuItem Show_(string text, string what) { bool on = cfg.Get("mostrar", "tudo") == what; return Item(text, on, () => { cfg.Set("mostrar", on ? "tudo" : what); Windows(); }); }
     void About()
     {
         MessageBox.Show("Miku Lyrics " + Assembly.GetExecutingAssembly().GetName().Version.ToString(2) + "\n\nDesenvolvido por Vicente Pilonetto\n\nFeito a partir do Live Lyrics for Wallpaper Engine, de am1dreaming (licença MIT).\nDanças: awy0y e outros autores da Steam Workshop.\nLetras: lrclib.net", "Sobre o Miku Lyrics", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
-    ToolStripMenuItem Quality(string text, string q) { return Item(text, cfg.Get("qualidade", "alta") == q, () => { cfg.Set("qualidade", q); tela.Load(); }); }
-    ToolStripMenuItem Opaque(int p) { return Item(p + "%", cfg.Get("opacidade", 100) == p, () => { cfg.Set("opacidade", p); tela.ApplyWindow(); }); }
+    ToolStripMenuItem Quality(string text, string q) { return Item(text, cfg.Get("qualidade", "alta") == q, () => { cfg.Set("qualidade", q); tela.Load(); if (letra != null) letra.Load(); }); }
+    ToolStripMenuItem Opaque(int p) { return Item(p + "%", alvo.Mine("opacidade", 100) == p, () => { alvo.SetMine("opacidade", p); alvo.ApplyWindow(); }); }
 
     void Build()
     {
@@ -176,20 +196,23 @@ class Tray : Form
         menu.Items.Add(new ToolStripSeparator());
         if (!papel)
         {
-            bool top = cfg.Get("fixar", false), bare = cfg.Get("semBorda", false);
-            menu.Items.Add(Item("Fixar por cima dos apps", top, () => { cfg.Set("fixar", !top); tela.ApplyWindow(); }));
-            menu.Items.Add(Item("Sem borda", bare, () => { cfg.Set("semBorda", !bare); tela.ApplyWindow(); }));
-            menu.Items.Add(Item("Tela cheia (F11)", tela.Full, () => tela.ToggleFull()));
+            bool top = alvo.Mine("fixar", false), bare = alvo.Mine("semBorda", false);
+            menu.Items.Add(Item("Fixar por cima dos apps", top, () => { alvo.SetMine("fixar", !top); alvo.ApplyWindow(); }));
+            menu.Items.Add(Item("Sem borda", bare, () => { alvo.SetMine("semBorda", !bare); alvo.ApplyWindow(); }));
+            menu.Items.Add(Item("Tela cheia (F11)", alvo.Full, () => alvo.ToggleFull()));
             menu.Items.Add(Group("Transparência", Opaque(100), Opaque(85), Opaque(70), Opaque(50)));
             menu.Items.Add(new ToolStripSeparator());
         }
         menu.Items.Add(Group("O que mostrar", Show_("Tudo", "tudo"), Show_("Só a letra", "letra"), Show_("Só a capa", "capa")));
-        if (cfg.Get("mostrar", "tudo") == "tudo") menu.Items.Add(AllGirls());
+        if (!papel) menu.Items.Add(Show_("Capa e letra em janelas separadas", "janelas"));
+        if (tela.View == "tudo") menu.Items.Add(AllGirls());
+        bool still = cfg.Get("letraFixa", false);
+        if (tela.View != "capa" || tela.Apart) menu.Items.Add(Item("Letra fixa (parada no lugar)", still, () => { cfg.Set("letraFixa", !still); PostSettings(); }));
         menu.Items.Add(Group("Quem dança", Girl("Miku", "castMiku"), Girl("Ellen", "castEllen"), Girl("Kiana", "castKiana"), Girl("Rina", "castRina")));
         menu.Items.Add(Group("Tamanho delas", Page("Pequeno", "mikuSize", 50, 72), Page("Normal", "mikuSize", 72, 72), Page("Grande", "mikuSize", 88, 72)));
         menu.Items.Add(Group("Barras da batida", Page("Desligadas", "beatBars", 0, 70), Page("Baixas", "beatBars", 40, 70), Page("Normais", "beatBars", 70, 70), Page("Altas", "beatBars", 100, 70)));
         menu.Items.Add(Group("Tempo da letra", Page("Bem mais cedo (+0,6 s)", "lyricsOffset", 750, 150), Page("Mais cedo (+0,3 s)", "lyricsOffset", 450, 150), Page("Normal", "lyricsOffset", 150, 150), Page("Mais tarde (-0,3 s)", "lyricsOffset", -150, 150), Page("Bem mais tarde (-0,6 s)", "lyricsOffset", -450, 150)));
-        menu.Items.Add(Group("Qualidade", Quality("Alta", "alta"), Quality("Média", "media"), Quality("Leve (PC mais fraco)", "leve")));
+        menu.Items.Add(Group("Qualidade", Quality("Máxima (fundo vivo)", "maxima"), Quality("Alta", "alta"), Quality("Média", "media"), Quality("Leve (PC mais fraco)", "leve")));
         menu.Items.Add(new ToolStripSeparator());
         if (papel && Screen.AllScreens.Length > 1)
             menu.Items.Insert(2, Group("Monitor", Screen.AllScreens.Select((x, n) => (ToolStripItem)Item((n + 1) + ": " + x.Bounds.Width + " x " + x.Bounds.Height, tela.Bounds_().Location == x.Bounds.Location, () => { cfg.Set("monitor", x.DeviceName); Restart(); })).ToArray()));
@@ -217,13 +240,21 @@ class Tela : Form
     public event Action<string, Dictionary<string, object>> Message;
     bool ready, hidden, finishing; Rectangle before; FormWindowState beforeState;
 
-    public Tela(Ajustes cfg, Icon ico)
+    // each window keeps its own place, border, pin and opacity; the second one under its own prefix
+    readonly string part;
+    public T Mine<T>(string k, T d) { return cfg.Get(part + k, d); }
+    public void SetMine(string k, object v) { cfg.Set(part + k, v); }
+    public bool Apart { get { return !Papel && cfg.Get("mostrar", "tudo") == "janelas"; } }
+    public string View { get { string v = cfg.Get("mostrar", "tudo"); return part != null ? "letra" : v != "janelas" ? v : Papel ? "tudo" : "capa"; } }
+
+    public Tela(Ajustes cfg, Icon ico, string part)
     {
-        this.cfg = cfg; Papel = cfg.Get("papel", false); Icon = ico; Text = "Miku Lyrics"; BackColor = Color.FromArgb(5, 6, 10);
+        this.cfg = cfg; this.part = part; Papel = part == null && cfg.Get("papel", false); Icon = ico; Text = part == null ? "Miku Lyrics" : "Miku Lyrics - Letra"; BackColor = Color.FromArgb(5, 6, 10);
         AutoScaleMode = AutoScaleMode.None; MinimumSize = new Size(320, 180); Controls.Add(web); StartPosition = FormStartPosition.Manual;
         if (Papel) { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; Bounds = Monitor_().Bounds; return; }
-        var a = Screen.PrimaryScreen.WorkingArea; int w = Math.Min(1280, a.Width * 3 / 4), h = w * 9 / 16;
-        var r = new Rectangle(cfg.Get("x", a.X + (a.Width - w) / 2), cfg.Get("y", a.Y + (a.Height - h) / 2), cfg.Get("w", w), cfg.Get("h", h));
+        // the lyrics start on the other monitor, when there is one
+        var a = ((part != null ? Screen.AllScreens.FirstOrDefault(x => !x.Primary) : null) ?? Screen.PrimaryScreen).WorkingArea; int w = Math.Min(1280, a.Width * 3 / 4), h = w * 9 / 16, shift = part != null && Screen.AllScreens.Length < 2 ? 60 : 0;
+        var r = new Rectangle(Mine("x", a.X + (a.Width - w) / 2 + shift), Mine("y", a.Y + (a.Height - h) / 2 + shift), Mine("w", w), Mine("h", h));
         if (!Screen.AllScreens.Any(s => { var c = Rectangle.Intersect(s.WorkingArea, r); return c.Width > 100 && c.Height > 60; })) r = new Rectangle(a.X + (a.Width - w) / 2, a.Y + (a.Height - h) / 2, w, h);
         Bounds = r; ApplyWindow();
     }
@@ -271,37 +302,37 @@ class Tela : Form
         if (!ready || finishing || !IsHandleCreated) return;
         try { BeginInvoke((Action)(() => { try { if (ready && web.CoreWebView2 != null) web.CoreWebView2.PostWebMessageAsJson(json); } catch { } })); } catch { }
     }
-    public void PostSettings() { Post(new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "t", "ajustes" }, { "v", cfg.ForPage() } })); }
+    public void PostSettings() { var v = cfg.ForPage(); v["mostrar"] = View; Post(new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "t", "ajustes" }, { "v", v } })); }
 
     // ---- window
     public void ApplyWindow()
     {
-        if (Papel) return; bool bare = cfg.Get("semBorda", false);
+        if (Papel) return; bool bare = Mine("semBorda", false);
         if (!Full)
         {
             var r = Bounds; var want = bare ? FormBorderStyle.None : FormBorderStyle.Sizable;
             if (FormBorderStyle != want) { FormBorderStyle = want; Bounds = r; }
             Padding = bare ? new Padding(4) : Padding.Empty; // a thin edge to grab for resizing
         }
-        TopMost = cfg.Get("fixar", false); Opacity = Math.Max(30, Math.Min(100, cfg.Get("opacidade", 100))) / 100.0;
+        TopMost = Mine("fixar", false); Opacity = Math.Max(30, Math.Min(100, Mine("opacidade", 100))) / 100.0;
     }
     public void ToggleFull()
     {
         if (Papel) return;
         if (!Full) { beforeState = WindowState; if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal; before = Bounds; Full = true; Padding = Padding.Empty; FormBorderStyle = FormBorderStyle.None; Bounds = Screen.FromRectangle(before).Bounds; }
-        else { Full = false; FormBorderStyle = cfg.Get("semBorda", false) ? FormBorderStyle.None : FormBorderStyle.Sizable; Bounds = before; WindowState = beforeState; ApplyWindow(); }
+        else { Full = false; FormBorderStyle = Mine("semBorda", false) ? FormBorderStyle.None : FormBorderStyle.Sizable; Bounds = before; WindowState = beforeState; ApplyWindow(); }
     }
     // A small window shows the same scene smaller, instead of cutting the cover and the lyrics.
     public void Fit()
     {
         if (web.CoreWebView2 == null || Papel || web.Width < 50) return;
-        bool some = cfg.Get("mostrar", "tudo") != "tudo"; // lyrics or cover alone need less room
+        bool some = View != "tudo"; // lyrics or cover alone need less room
         double k = Win.GetDpiForWindow(Handle) / 96.0, z = Math.Max(0.25, Math.Min(1, Math.Min(web.Width / k / (some ? 520 : 1100), web.Height / k / (some ? 420 : 560))));
         if (Math.Abs(web.ZoomFactor - z) > 0.004) web.ZoomFactor = z;
     }
     protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); if (web != null) Fit(); }
     protected override void OnResizeEnd(EventArgs e) { base.OnResizeEnd(e); Remember(); }
-    void Remember() { if (Papel || Full || WindowState != FormWindowState.Normal) return; cfg.Set("x", Left); cfg.Set("y", Top); cfg.Set("w", Width); cfg.Set("h", Height); }
+    void Remember() { if (Papel || Full || WindowState != FormWindowState.Normal) return; SetMine("x", Left); SetMine("y", Top); SetMine("w", Width); SetMine("h", Height); }
 
     // Nothing to see (minimised, or a full screen game on top of the wallpaper): stop drawing.
     public bool CheckHidden()

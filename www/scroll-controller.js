@@ -6,6 +6,7 @@ window.ScrollController = (function () {
   let anchor = 0;
   let lastEl = null;
   let lastApplied = null;
+  let paged = false;
 
   const FREQUENCY = 2.5;
   const DAMPING = 1.0;
@@ -20,6 +21,7 @@ window.ScrollController = (function () {
   function setActiveLine(el, snap) {
     if (!el || !viewport || !spring) return;
     lastEl = el;
+    if (paged) { turnPage(el, false); return; }
     const vpRect = viewport.getBoundingClientRect();
     const elRect = el.getBoundingClientRect();
     const elCenter = elRect.top - vpRect.top + elRect.height / 2;
@@ -27,6 +29,22 @@ window.ScrollController = (function () {
     const target = spring.position + delta;
     spring.setGoal(target);
     if (snap) { spring.reset(target); apply(); }
+  }
+
+  // Fixed lyrics: the text stays where it is until the line being sung would leave the screen,
+  // then the next page starts with that line on top.
+  function turnPage(el, force) {
+    const vp = viewport.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const margin = Math.min(70, vp.height * 0.15), top = r.top - vp.top;
+    if (!force && top >= margin - 2 && top + r.height <= vp.height - margin) return;
+    spring.reset(spring.position + top - margin); apply();
+    content.animate([{ opacity: 0 }, { opacity: 1 }], 250);
+  }
+  function setPaged(on) {
+    if (on === paged) return;
+    paged = on;
+    if (!lastEl || !lastEl.isConnected) return;
+    if (paged) turnPage(lastEl, true); else setActiveLine(lastEl, true);
   }
 
   function setAnchorPercent(pct) {
@@ -49,5 +67,5 @@ window.ScrollController = (function () {
     content.style.transform = `translate3d(0, ${v}px, 0)`;
   }
 
-  return { init, setActiveLine, setAnchorPercent, step };
+  return { init, setActiveLine, setAnchorPercent, setPaged, step };
 })();

@@ -8,11 +8,13 @@ Desenvolvido por **Vicente Pilonetto**.
 
 - Letra em tempo real, com a palavra cantada acesa (letras de [lrclib.net](https://lrclib.net))
 - Mostra tudo, só a letra ou só a capa do álbum
+- Capa e letra em duas janelas separadas, cada uma com sua tela cheia sem bordas
+- Letra animada na batida ou fixa, parada no lugar
 - Miku, Ellen, Kiana e Rina dançando na batida: ligue e desligue cada uma, ou todas de uma vez
 - Barras do som, do grave ao agudo, na cor da capa
 - Botões de voltar, pausar e avançar
 - Janela fixa por cima dos apps, sem borda, transparente ou em tela cheia (F11)
-- Três níveis de qualidade para PCs mais fracos
+- Quatro níveis de qualidade, do leve para PCs mais fracos ao máximo, com o fundo vivo feito das cores da capa
 
 As opções ficam no botão direito do mouse ou no ícone ao lado do relógio.
 

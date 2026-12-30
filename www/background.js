@@ -139,6 +139,7 @@ window.Background = (function () {
 
   function setCover(url) {
     lastCover = url;
+    if (window.FundoVivo) FundoVivo.setCover(url);
     if (mode === "cover" || mode === "livecover" || mode === "canvas") applyCover(url);
     extractAccent(url);
   }
