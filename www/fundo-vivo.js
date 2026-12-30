@@ -1,7 +1,7 @@
 // Living background (quality "Máxima"): the album cover, blurred, turning and folding into itself slowly.
 window.FundoVivo = (() => {
   "use strict";
-  if (App.quality !== "maxima") return null;
+  if (App.quality !== "maxima" || App.solo) return null;
   const cv = document.getElementById("bg-vivo"), gl = cv.getContext("webgl", { alpha: false, antialias: false, depth: false });
   if (!gl) { document.body.classList.remove("q-maxima"); return null; } // no graphics card: keep the still background
   const VS = "attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}";

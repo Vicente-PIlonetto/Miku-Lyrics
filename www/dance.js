@@ -36,6 +36,12 @@ window.Dance = (function () {
     ["rina", 229.167, 5.43, 0.735, 1.0499999999999998, 0],
     ["rina", 234.602, 11.96, 0.222, 1.1955, 0],
   ];
+  // the video without the frame leaves out two poses that could not be cut out cleanly
+  if (window.App && App.cut) {
+    const skip = [11, 17], len = POSES.map((p, i) => (i + 1 < POSES.length ? POSES[i + 1][1] - p[1] : p[2])); let at = 0;
+    const kept = POSES.map((p, i) => { if (skip.includes(i)) return null; const r = p.slice(); r[1] = at; at += len[i]; return r; }).filter(Boolean);
+    POSES.splice(0, POSES.length, ...kept);
+  }
   const HIPS = POSES.map((p) => [p[3], p[4]]), poseStart = (i) => POSES[i][1];
   const CAST = ["miku", "ellen", "kiana", "rina"], LIGHT = { miku: "24, 226, 255", ellen: "255, 60, 96", kiana: "120, 190, 255", rina: "255, 90, 106" };
   const FPS = 30, LEN = FPS * 9; // onset history
@@ -207,10 +213,14 @@ window.Dance = (function () {
     const vw = innerWidth, cs = getComputedStyle(el), ox = new DOMMatrix(getComputedStyle(stageEl).transform).m41;
     const mx = parseFloat(cs.getPropertyValue("--miku-x")) * vw / 100 || 0, w = el.offsetWidth, p = SPOTS[i];
     const end = left.offsetLeft + ox + left.offsetWidth, home = right.offsetLeft + ox, wl = view.offsetWidth;
-    const pad = (vw - end - w - wl) / 3, swap = p.side === "C" && pad >= 0 && !cfg.still; // too little room, or lyrics that must not move: stay on the right
-    const slot = swap ? end + pad : vw - mx - w;
-    const room = Math.max(0, innerHeight - (parseFloat(cs.bottom) || 0) - el.offsetHeight * p.size);
-    return { side: swap ? "C" : "R", x: slot + w * (1 - p.size) * (p.fx - 0.5), y: -room * p.fy, size: p.size, L: swap ? slot + w + pad - home : 0 };
+    // she shrinks when the window is too narrow for her and the lyrics side by side: she never covers the text
+    if (App.solo) return { side: "R", x: 0, y: 0, size: 1, L: 0 }; // alone in her window: she fills it, the window is what moves
+    const GAP = 18, fit = Math.max(0.3, Math.min(1, (vw - mx - home - wl - GAP) / w)), full = w * fit, size = p.size * fit;
+    const pad = (vw - end - full - wl) / 3, swap = p.side === "C" && pad >= GAP && !cfg.still; // too little room, or lyrics that must not move: stay on the right
+    const slot = swap ? end + pad : vw - mx - full;
+    const room = Math.max(0, innerHeight - (parseFloat(cs.bottom) || 0) - el.offsetHeight * size);
+    // the box is scaled around its middle, so half of what it loses is taken off the left
+    return { side: swap ? "C" : "R", x: slot + (full - w * size) * p.fx - w * (1 - size) / 2, y: -room * p.fy, size, L: swap ? slot + full + pad - home : 0 };
   }
   function go(i) {
     const was = pos && pos.side; spot = i; pos = place(i); since = 0; sideMoved = was !== pos.side;
@@ -224,7 +234,7 @@ window.Dance = (function () {
     if (!pos || now - measured > 1000) { measured = now; pos = place(spot); }
     const nb = Math.floor(beat), next = (spot + 1) % SPOTS.length;
     since += playing ? Math.max(0, beat - lastBeat) : dt * 2; lastBeat = beat; // a pause never leaves her hidden
-    if (playing && cfg.walk && nb > lastNb && nb % cfg.walk === 0) go(next);
+    if (playing && cfg.walk && nb > lastNb && nb % cfg.walk === 0) { go(next); if (App.solo) { App.send("pular"); since = -0.15; } } // still hidden while the window jumps
     lastNb = Math.max(lastNb, nb);
     if (!cfg.walk && spot) go(0);
     const soon = playing && cfg.walk && (nb + 1) % cfg.walk === 0 && since > 1 ? beat - nb : 0; // last beat before a change
@@ -273,9 +283,14 @@ window.Dance = (function () {
     // words hop together, exactly on the beat; with the PC silent there is no beat to hear, so they stay put
     onBeat += ((playing && confident && performance.now() - lastLoud < 700 ? 1 : 0) - onBeat) * 0.05;
     hit *= onBeat;
-    if (cfg.still) return;
     const m = playing ? cfg.motion : 0;
     const sway = Math.sin(beat * Math.PI / 2);
+    // lyrics without timing: nobody knows which word is being sung, so the whole block dances (one cheap move)
+    const block = !cfg.still && !App.solo && !!document.querySelector("#lyrics-content > .line.is-loose");
+    view.style.scale = block ? (1 + hit * 0.03 * m).toFixed(4) : "";
+    view.style.rotate = block ? (sway * m * 0.7).toFixed(3) + "deg" : "";
+    view.style.willChange = block ? "scale, rotate" : "";
+    if (cfg.still) return;
     // only on the lines being sung: on the whole list it restyled every letter of the song each frame
     for (const l of document.querySelectorAll("#lyrics-content .line.is-live")) l.style.setProperty("--sway", (sway * m).toFixed(3));
     const line = document.querySelector("#lyrics-content .line.is-live:not(.bg-line)");

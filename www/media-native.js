@@ -133,30 +133,46 @@ window.MediaNative = (function () {
   function q(s) { return encodeURIComponent(s || ""); }
 
   function fetchLyrics(artist, track, album, durationMs) {
-    if (!artist || !track) return Promise.resolve(null);
+    if (!artist || !track || (window.App && App.solo)) return Promise.resolve(null);
     var durSec = durationMs ? Math.round(durationMs / 1000) : 0;
     var getUrl = "https://lrclib.net/api/get?artist_name=" + q(artist) +
       "&track_name=" + q(track) +
       (album ? "&album_name=" + q(album) : "") +
       (durSec ? "&duration=" + durSec : "");
-    return fetch(getUrl).then(function (r) {
-      if (r.ok) return r.json().then(function (d) { return toLyrics(d, durationMs); });
-      // no exact match -> search and pick the closest duration
-      return fetch("https://lrclib.net/api/search?artist_name=" + q(artist) + "&track_name=" + q(track))
-        .then(function (r2) { return r2.ok ? r2.json() : []; })
-        .then(function (list) {
-          if (!Array.isArray(list) || !list.length) return null;
-          var best = list[0];
-          if (durSec) {
-            var bd = Infinity;
-            for (var i = 0; i < list.length; i++) {
-              var d = Math.abs((list[i].duration || 0) - durSec);
-              if (d < bd) { bd = d; best = list[i]; }
-            }
-          }
-          return toLyrics(best, durationMs);
+    var exactMatch = fetch(getUrl).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    return exactMatch.then(function (d) {
+      if (d && (d.syncedLyrics || d.instrumental)) return toLyrics(d, durationMs);
+      // Nothing, or only plain text: other people often sent a timed version under a slightly different name.
+      return searchLyrics(artist, track, durSec).then(function (found) {
+        if (found.timed) return toLyrics(found.timed, durationMs);
+        var simpleA = simpleArtist(artist), simpleT = simpleTitle(track);
+        if (simpleA === artist && simpleT === track) return toLyrics(d || found.plain, durationMs);
+        return searchLyrics(simpleA, simpleT, durSec).then(function (again) {
+          return toLyrics(again.timed || d || found.plain || again.plain, durationMs);
         });
+      });
     }).catch(function () { return null; });
+  }
+
+  function simpleTitle(t) { return String(t).replace(/\s*[\(\[][^\)\]]*(feat|ft\.|com |with |remaster|prod)[^\)\]]*[\)\]]/ig, "").replace(/\s+(feat\.?|ft\.)\s.*$/i, "").replace(/\s+-\s+.*remaster.*$/i, "").trim() || t; }
+  function simpleArtist(a) { return String(a).split(/\s*(?:,|;|&|\u2022|\/|\sfeat\.?\s|\sft\.\s)\s*/i)[0].trim() || a; }
+  function plainKey(t) { return simpleTitle(t).toLowerCase().normalize("NFD").replace(/[^a-z0-9\u0400-\uffff]/g, ""); }
+
+  // Best timed and best plain version. A timed one only counts if it is the same recording:
+  // same title and nearly the same length, otherwise the words would light up at the wrong moment.
+  function searchLyrics(artist, track, durSec) {
+    return fetch("https://lrclib.net/api/search?artist_name=" + q(artist) + "&track_name=" + q(track))
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .catch(function () { return []; })
+      .then(function (list) {
+        var out = { timed: null, plain: null }, bt = Infinity, bp = Infinity;
+        (Array.isArray(list) ? list : []).forEach(function (x) {
+          var off = durSec ? Math.abs((x.duration || 0) - durSec) : 0;
+          if (off < bp) { bp = off; out.plain = x; }
+          if (x.syncedLyrics && off <= 3 && off < bt && plainKey(x.trackName) === plainKey(track)) { bt = off; out.timed = x; }
+        });
+        return out;
+      });
   }
 
   // ---- emit to app.js -------------------------------------------------------

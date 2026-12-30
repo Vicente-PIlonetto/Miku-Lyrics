@@ -346,7 +346,7 @@
 
     if (state.currentTime === lastEngineTime) engineIdleFrames++;
     else { engineIdleFrames = 0; lastEngineTime = state.currentTime; }
-    if (engineIdleFrames < 120 && !document.body.classList.contains("so-capa")) LyricsEngine.update(state.currentTime, dt);
+    if (engineIdleFrames < 120 && !App.solo && !document.body.classList.contains("so-capa")) LyricsEngine.update(state.currentTime, dt);
 
     if (durationMs) LyricsEngine.drift(raw / durationMs);
     ScrollController.step(dt);

@@ -19,7 +19,7 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Vicente Pilonetto")]
 [assembly: AssemblyCopyright("© 2026 Vicente Pilonetto")]
 [assembly: AssemblyDescription("Letras ao vivo com dançarinas no ritmo da música")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 static class Program
 {
@@ -72,7 +72,7 @@ class Tray : Form
     readonly Ajustes cfg = new Ajustes();
     readonly NotifyIcon icon = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip { ShowImageMargin = true };
-    readonly Tela tela; Tela letra, alvo; // letra: the second window, when cover and lyrics are apart; alvo: the window the menu is about
+    readonly Tela tela; Tela letra, mina, alvo; // mina: the window with just the dancer; letra: the second window, when cover and lyrics are apart; alvo: the window the menu is about
     readonly Icon ico; readonly Som som; readonly Musica musica;
     readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 1000 };
     static readonly int TaskbarCreated = Win.RegisterWindowMessage("TaskbarCreated");
@@ -93,7 +93,7 @@ class Tray : Form
         icon.MouseDown += delegate { alvo = tela; };
         icon.DoubleClick += delegate { ShowWindow(); };
         menu.Opening += delegate { Build(); }; Build();
-        watch.Tick += delegate { var l = letra; bool p = tela.CheckHidden(), q = l == null || l.CheckHidden(); som.Paused = p && q; }; watch.Start();
+        watch.Tick += delegate { bool all = true; foreach (var w in All()) all &= w.CheckHidden(); som.Paused = all; }; watch.Start();
         tela.Open(); Windows();
         if (tela.Papel && Process.GetProcessesByName("wallpaper64").Length + Process.GetProcessesByName("wallpaper32").Length > 0)
             icon.ShowBalloonTip(6000, "Miku Lyrics", "O Wallpaper Engine também está aberto. Feche ele para não gastar o PC em dobro.", ToolTipIcon.Info);
@@ -101,10 +101,11 @@ class Tray : Form
     protected override void SetVisibleCore(bool value) { base.SetVisibleCore(false); }
     static string Quote(string s) { return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; }
 
-    void Post(string json) { tela.Post(json); var l = letra; if (l != null) l.Post(json); }
-    void PostSettings() { tela.PostSettings(); if (letra != null) letra.PostSettings(); }
+    Tela[] All() { return new[] { tela, letra, mina }.Where(w => w != null).ToArray(); }
+    void Post(string json) { foreach (var w in All()) w.Post(json); }
+    void PostSettings() { foreach (var w in All()) w.PostSettings(); }
 
-    // Opens or closes the lyrics window to match the chosen mode.
+    // Opens or closes the extra windows to match the chosen mode.
     void Windows()
     {
         bool want = tela.Apart;
@@ -115,7 +116,15 @@ class Tray : Form
             l.Open();
         }
         else if (!want && letra != null) { var l = letra; letra = null; alvo = tela; l.Finish(); }
-        PostSettings(); tela.Fit();
+        bool solo = cfg.Get("janelaMina", false) && Girls;
+        if (solo && mina == null)
+        {
+            var g = mina = new Tela(cfg, ico, "mina."); g.Message += (t, m) => OnPage(g, t, m);
+            g.FormClosed += delegate { if (mina != g) return; mina = null; alvo = tela; if (!leaving) { cfg.Set("janelaMina", false); PostSettings(); } };
+            g.Open();
+        }
+        else if (!solo && mina != null) { var g = mina; mina = null; alvo = tela; g.Finish(); }
+        PostSettings(); tela.Fit(); if (mina != null) mina.SizeGirl();
     }
 
     void OnPage(Tela from, string t, Dictionary<string, object> m)
@@ -145,7 +154,7 @@ class Tray : Form
     void Encerrar()
     {
         if (leaving) return; leaving = true;
-        watch.Stop(); som.Stop(); musica.Stop(); icon.Visible = false; icon.Dispose(); if (letra != null) letra.Finish(); tela.Finish(); Program.Release();
+        watch.Stop(); som.Stop(); musica.Stop(); icon.Visible = false; icon.Dispose(); if (mina != null) mina.Finish(); if (letra != null) letra.Finish(); tela.Finish(); Program.Release();
     }
     void Restart()
     {
@@ -161,30 +170,32 @@ class Tray : Form
     ToolStripMenuItem Group(string text, params ToolStripItem[] items) { var g = new ToolStripMenuItem(text); g.DropDownItems.AddRange(items); return g; }
     ToolStripMenuItem Page(string text, string key, object val, object def)
     {
-        return Item(text, Convert.ToString(cfg.Get<object>(key, def)) == Convert.ToString(val), () => { cfg.Set(key, val); PostSettings(); });
+        return Item(text, Convert.ToString(cfg.Get<object>(key, def)) == Convert.ToString(val), () => { cfg.Set(key, val); PostSettings(); if (mina != null) mina.SizeGirl(); });
     }
     // With all of them off, choosing one brings back that one alone.
     ToolStripMenuItem Girl(string name, string key)
     {
         bool all = cfg.Get("garotas", true), on = all && cfg.Get(key, true);
-        return Item(name, on, () => { if (!all) { foreach (var k in Cast) cfg.Set(k, false); cfg.Set("garotas", true); } cfg.Set(key, !on); PostSettings(); });
+        return Item(name, on, () => { if (!all) { foreach (var k in Cast) cfg.Set(k, false); cfg.Set("garotas", true); } cfg.Set(key, !on); Windows(); });
     }
     ToolStripMenuItem AllGirls()
     {
         bool on = Girls; return Item("Mostrar as garotas", on, () =>
         {
             if (!on && !Cast.Any(k => cfg.Get(k, true))) foreach (var k in Cast) cfg.Set(k, true);
-            cfg.Set("garotas", !on); PostSettings();
+            cfg.Set("garotas", !on); Windows();
         });
     }
     static readonly string[] Cast = { "castMiku", "castEllen", "castKiana", "castRina" };
-    bool Girls { get { return cfg.Get("garotas", true) && Cast.Any(k => cfg.Get(k, true)); } }
+    static readonly string Www = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "www");
+    public static readonly bool Dances = File.Exists(Path.Combine(Www, "dancer-alta.webm")), Cutout = File.Exists(Path.Combine(Www, "dancer-solo.webm")); // the videos are not part of the public version
+    bool Girls { get { return Dances && cfg.Get("garotas", true) && Cast.Any(k => cfg.Get(k, true)); } }
     ToolStripMenuItem Show_(string text, string what) { bool on = cfg.Get("mostrar", "tudo") == what; return Item(text, on, () => { cfg.Set("mostrar", on ? "tudo" : what); Windows(); }); }
     void About()
     {
         MessageBox.Show("Miku Lyrics " + Assembly.GetExecutingAssembly().GetName().Version.ToString(2) + "\n\nDesenvolvido por Vicente Pilonetto\n\nFeito a partir do Live Lyrics for Wallpaper Engine, de am1dreaming (licença MIT).\nDanças: awy0y e outros autores da Steam Workshop.\nLetras: lrclib.net", "Sobre o Miku Lyrics", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
-    ToolStripMenuItem Quality(string text, string q) { return Item(text, cfg.Get("qualidade", "alta") == q, () => { cfg.Set("qualidade", q); tela.Load(); if (letra != null) letra.Load(); }); }
+    ToolStripMenuItem Quality(string text, string q) { return Item(text, cfg.Get("qualidade", "alta") == q, () => { cfg.Set("qualidade", q); foreach (var w in All()) w.Load(); }); }
     ToolStripMenuItem Opaque(int p) { return Item(p + "%", alvo.Mine("opacidade", 100) == p, () => { alvo.SetMine("opacidade", p); alvo.ApplyWindow(); }); }
 
     void Build()
@@ -196,20 +207,26 @@ class Tray : Form
         menu.Items.Add(new ToolStripSeparator());
         if (!papel)
         {
-            bool top = alvo.Mine("fixar", false), bare = alvo.Mine("semBorda", false);
+            bool top = alvo.Pinned, bare = alvo.Mine("semBorda", false);
             menu.Items.Add(Item("Fixar por cima dos apps", top, () => { alvo.SetMine("fixar", !top); alvo.ApplyWindow(); }));
-            menu.Items.Add(Item("Sem borda", bare, () => { alvo.SetMine("semBorda", !bare); alvo.ApplyWindow(); }));
-            menu.Items.Add(Item("Tela cheia (F11)", alvo.Full, () => alvo.ToggleFull()));
+            if (alvo != mina) menu.Items.Add(Item("Sem borda", bare, () => { alvo.SetMine("semBorda", !bare); alvo.ApplyWindow(); }));
+            if (alvo != mina) menu.Items.Add(Item("Tela cheia (F11)", alvo.Full, () => alvo.ToggleFull()));
             menu.Items.Add(Group("Transparência", Opaque(100), Opaque(85), Opaque(70), Opaque(50)));
             menu.Items.Add(new ToolStripSeparator());
         }
         menu.Items.Add(Group("O que mostrar", Show_("Tudo", "tudo"), Show_("Só a letra", "letra"), Show_("Só a capa", "capa")));
         if (!papel) menu.Items.Add(Show_("Capa e letra em janelas separadas", "janelas"));
-        if (tela.View == "tudo") menu.Items.Add(AllGirls());
+        bool solo = cfg.Get("janelaMina", false), hop = cfg.Get("minaPula", true), frame = cfg.Get("minaMoldura", false), with = cfg.Get("letraGarotas", false);
+        if (Dances && (tela.View == "tudo" || tela.Apart || solo)) menu.Items.Add(AllGirls());
+        if (Dances && tela.Apart) menu.Items.Add(Item("Garotas na janela da letra", with, () => { cfg.Set("letraGarotas", !with); PostSettings(); }));
+        if (Dances) menu.Items.Add(Group("Garota em janela solta",
+            Item("Ligada", solo && Girls, () => { bool now = solo && Girls; if (!now && !Girls) { foreach (var k in Cast) cfg.Set(k, true); cfg.Set("garotas", true); } cfg.Set("janelaMina", !now); Windows(); }),
+            Item("Aparecer em lugares aleatórios", hop, () => { cfg.Set("minaPula", !hop); PostSettings(); if (mina != null) mina.ApplyWindow(); }),
+            Item("Com a moldura", frame, () => { cfg.Set("minaMoldura", !frame); if (mina != null) mina.Load(); })));
         bool still = cfg.Get("letraFixa", false);
         if (tela.View != "capa" || tela.Apart) menu.Items.Add(Item("Letra fixa (parada no lugar)", still, () => { cfg.Set("letraFixa", !still); PostSettings(); }));
-        menu.Items.Add(Group("Quem dança", Girl("Miku", "castMiku"), Girl("Ellen", "castEllen"), Girl("Kiana", "castKiana"), Girl("Rina", "castRina")));
-        menu.Items.Add(Group("Tamanho delas", Page("Pequeno", "mikuSize", 50, 72), Page("Normal", "mikuSize", 72, 72), Page("Grande", "mikuSize", 88, 72)));
+        if (Dances) menu.Items.Add(Group("Quem dança", Girl("Miku", "castMiku"), Girl("Ellen", "castEllen"), Girl("Kiana", "castKiana"), Girl("Rina", "castRina")));
+        if (Dances) menu.Items.Add(Group("Tamanho delas", Page("Pequeno", "mikuSize", 50, 72), Page("Normal", "mikuSize", 72, 72), Page("Grande", "mikuSize", 88, 72)));
         menu.Items.Add(Group("Barras da batida", Page("Desligadas", "beatBars", 0, 70), Page("Baixas", "beatBars", 40, 70), Page("Normais", "beatBars", 70, 70), Page("Altas", "beatBars", 100, 70)));
         menu.Items.Add(Group("Tempo da letra", Page("Bem mais cedo (+0,6 s)", "lyricsOffset", 750, 150), Page("Mais cedo (+0,3 s)", "lyricsOffset", 450, 150), Page("Normal", "lyricsOffset", 150, 150), Page("Mais tarde (-0,3 s)", "lyricsOffset", -150, 150), Page("Bem mais tarde (-0,6 s)", "lyricsOffset", -450, 150)));
         menu.Items.Add(Group("Qualidade", Quality("Máxima (fundo vivo)", "maxima"), Quality("Alta", "alta"), Quality("Média", "media"), Quality("Leve (PC mais fraco)", "leve")));
@@ -245,13 +262,41 @@ class Tela : Form
     public T Mine<T>(string k, T d) { return cfg.Get(part + k, d); }
     public void SetMine(string k, object v) { cfg.Set(part + k, v); }
     public bool Apart { get { return !Papel && cfg.Get("mostrar", "tudo") == "janelas"; } }
-    public string View { get { string v = cfg.Get("mostrar", "tudo"); return part != null ? "letra" : v != "janelas" ? v : Papel ? "tudo" : "capa"; } }
+    public string View { get { string v = cfg.Get("mostrar", "tudo"); return part == "mina." ? "mina" : part != null ? "letra" : v != "janelas" ? v : Papel ? "tudo" : "capa"; } }
+
+    // the dancer's own window: no frame, see-through, never takes the keyboard from the app in use
+    bool Solo { get { return part == "mina."; } }
+    public bool Pinned { get { return Mine("fixar", Solo); } }
+    protected override bool ShowWithoutActivation { get { return Solo; } }
+    protected override CreateParams CreateParams { get { var c = base.CreateParams; if (Solo) c.ExStyle |= 0x08000080; return c; } }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (Solo) Win.Glass(Handle); }
+    public void SizeGirl()
+    {
+        var a = Screen.FromControl(this).WorkingArea; int h = a.Height * cfg.Get("mikuSize", 72) * 6 / 1000, w = h * 736 / 672;
+        if (w != Width || h != Height) Bounds = new Rectangle(Math.Max(a.X, Math.Min(Left, a.Right - w)), Math.Max(a.Y, Math.Min(Top, a.Bottom - h)), w, h);
+    }
+    static readonly Random dice = new Random();
+    void Hop() // somewhere else, on any monitor; the page calls this while she is out of sight
+    {
+        if (!cfg.Get("minaPula", true)) return;
+        var a = Screen.AllScreens[dice.Next(Screen.AllScreens.Length)].WorkingArea; Point p, old = Location; int tries = 0;
+        do p = new Point(a.X + dice.Next(Math.Max(1, a.Width - Width)), a.Y + dice.Next(Math.Max(1, a.Height - Height)));
+        while (++tries < 8 && Math.Abs(p.X - old.X) < Width / 2 && Math.Abs(p.Y - old.Y) < Height / 2);
+        Location = p;
+    }
 
     public Tela(Ajustes cfg, Icon ico, string part)
     {
-        this.cfg = cfg; this.part = part; Papel = part == null && cfg.Get("papel", false); Icon = ico; Text = part == null ? "Miku Lyrics" : "Miku Lyrics - Letra"; BackColor = Color.FromArgb(5, 6, 10);
+        this.cfg = cfg; this.part = part; Papel = part == null && cfg.Get("papel", false); Icon = ico; Text = part == null ? "Miku Lyrics" : Solo ? "Miku Lyrics - Garota" : "Miku Lyrics - Letra"; BackColor = Color.FromArgb(5, 6, 10);
         AutoScaleMode = AutoScaleMode.None; MinimumSize = new Size(320, 180); Controls.Add(web); StartPosition = FormStartPosition.Manual;
         if (Papel) { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; Bounds = Monitor_().Bounds; return; }
+        if (Solo)
+        {
+            BackColor = Color.Black; web.DefaultBackgroundColor = Color.Transparent; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
+            var s = Screen.PrimaryScreen.WorkingArea; Location = new Point(Mine("x", s.Right - 700), Mine("y", s.Bottom - 600));
+            if (!Screen.AllScreens.Any(o => o.WorkingArea.Contains(Location))) Location = s.Location;
+            SizeGirl(); ApplyWindow(); return;
+        }
         // the lyrics start on the other monitor, when there is one
         var a = ((part != null ? Screen.AllScreens.FirstOrDefault(x => !x.Primary) : null) ?? Screen.PrimaryScreen).WorkingArea; int w = Math.Min(1280, a.Width * 3 / 4), h = w * 9 / 16, shift = part != null && Screen.AllScreens.Length < 2 ? 60 : 0;
         var r = new Rectangle(Mine("x", a.X + (a.Width - w) / 2 + shift), Mine("y", a.Y + (a.Height - h) / 2 + shift), Mine("w", w), Mine("h", h));
@@ -283,7 +328,7 @@ class Tela : Form
         Fit(); Load();
     }
     static bool Ours(string u) { return u.StartsWith("https://" + Host + "/", StringComparison.OrdinalIgnoreCase); }
-    public new void Load() { if (web.CoreWebView2 != null) web.CoreWebView2.Navigate("https://" + Host + "/index.html?q=" + cfg.Get("qualidade", "alta") + "&modo=" + (Papel ? "papel" : "janela")); }
+    public new void Load() { if (web.CoreWebView2 != null) web.CoreWebView2.Navigate("https://" + Host + "/index.html?q=" + cfg.Get("qualidade", "alta") + "&modo=" + (Papel ? "papel" : "janela") + (Solo ? "&parte=mina" + (cfg.Get("minaMoldura", false) || !Tray.Cutout ? "" : "&corte=1") : "")); }
 
     void OnMessage(object o, CoreWebView2WebMessageReceivedEventArgs e)
     {
@@ -291,6 +336,7 @@ class Tela : Form
         Dictionary<string, object> m; try { m = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(e.WebMessageAsJson); } catch { return; }
         object t; if (m == null || !m.TryGetValue("t", out t)) return; string k = Convert.ToString(t);
         if (k == "pronto") { ready = true; Fit(); }
+        else if (k == "pular") { Hop(); return; }
         else if (k == "arrastar") { if (!Full && FormBorderStyle == FormBorderStyle.None && !Papel) { Win.ReleaseCapture(); Win.SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } return; }
         else if (k == "tecla") { if (Convert.ToString(m["k"]) == "F11" || Full) ToggleFull(); return; }
         // not inside the browser's own event: a menu opened there would block it
@@ -302,30 +348,31 @@ class Tela : Form
         if (!ready || finishing || !IsHandleCreated) return;
         try { BeginInvoke((Action)(() => { try { if (ready && web.CoreWebView2 != null) web.CoreWebView2.PostWebMessageAsJson(json); } catch { } })); } catch { }
     }
-    public void PostSettings() { var v = cfg.ForPage(); v["mostrar"] = View; Post(new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "t", "ajustes" }, { "v", v } })); }
+    public void PostSettings() { var v = cfg.ForPage(); v["mostrar"] = View; v["comGarotas"] = part == null ? !cfg.Get("janelaMina", false) : Solo || cfg.Get("letraGarotas", false); if (Solo && !cfg.Get("minaPula", true)) v["mikuWalk"] = 0; Post(new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "t", "ajustes" }, { "v", v } })); }
 
     // ---- window
     public void ApplyWindow()
     {
-        if (Papel) return; bool bare = Mine("semBorda", false);
+        if (Papel) return; bool bare = Solo || Mine("semBorda", false);
         if (!Full)
         {
             var r = Bounds; var want = bare ? FormBorderStyle.None : FormBorderStyle.Sizable;
             if (FormBorderStyle != want) { FormBorderStyle = want; Bounds = r; }
-            Padding = bare ? new Padding(4) : Padding.Empty; // a thin edge to grab for resizing
+            Padding = bare && !Solo ? new Padding(4) : Padding.Empty; // a thin edge to grab for resizing
         }
-        TopMost = Mine("fixar", false); Opacity = Math.Max(30, Math.Min(100, Mine("opacidade", 100))) / 100.0;
+        TopMost = Pinned; Opacity = Math.Max(30, Math.Min(100, Mine("opacidade", 100))) / 100.0;
+        if (Solo) Win.PassClicks(Handle, cfg.Get("minaPula", true)); // hopping around, she must not get in the way of the mouse
     }
     public void ToggleFull()
     {
-        if (Papel) return;
+        if (Papel || Solo) return;
         if (!Full) { beforeState = WindowState; if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal; before = Bounds; Full = true; Padding = Padding.Empty; FormBorderStyle = FormBorderStyle.None; Bounds = Screen.FromRectangle(before).Bounds; }
         else { Full = false; FormBorderStyle = Mine("semBorda", false) ? FormBorderStyle.None : FormBorderStyle.Sizable; Bounds = before; WindowState = beforeState; ApplyWindow(); }
     }
     // A small window shows the same scene smaller, instead of cutting the cover and the lyrics.
     public void Fit()
     {
-        if (web.CoreWebView2 == null || Papel || web.Width < 50) return;
+        if (web.CoreWebView2 == null || Papel || Solo || web.Width < 50) return;
         bool some = View != "tudo"; // lyrics or cover alone need less room
         double k = Win.GetDpiForWindow(Handle) / 96.0, z = Math.Max(0.25, Math.Min(1, Math.Min(web.Width / k / (some ? 520 : 1100), web.Height / k / (some ? 420 : 560))));
         if (Math.Abs(web.ZoomFactor - z) > 0.004) web.ZoomFactor = z;
@@ -337,6 +384,7 @@ class Tela : Form
     // Nothing to see (minimised, or a full screen game on top of the wallpaper): stop drawing.
     public bool CheckHidden()
     {
+        if (Solo && Pinned && Visible) Win.Raise(Handle); // stay above our other pinned windows too
         bool h = !Papel && WindowState == FormWindowState.Minimized || Papel && Win.FullScreenOver(Bounds);
         if (h != hidden) { hidden = h; web.Visible = !h; }
         return h;
@@ -365,7 +413,7 @@ class Tela : Form
                 }
             }
         }
-        if (m.Msg == 0x84 && !Papel && !Full && FormBorderStyle == FormBorderStyle.None)
+        if (m.Msg == 0x84 && !Papel && !Solo && !Full && FormBorderStyle == FormBorderStyle.None)
         {
             var p = PointToClient(new Point((short)((long)m.LParam & 0xFFFF), (short)(((long)m.LParam >> 16) & 0xFFFF))); int g = 6;
             bool l = p.X < g, r = p.X >= Width - g, t = p.Y < g, b = p.Y >= Height - g;
@@ -388,6 +436,16 @@ class Tela : Form
 
 static class Win
 {
+    struct MARGINS { public int L, R, T, B; }
+    [DllImport("dwmapi")] static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref MARGINS m);
+    [DllImport("user32")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+    public static void PassClicks(IntPtr h, bool on)
+    {
+        long x = (long)GetLong(h, -20); bool lay = (x & 0x80000) != 0; SetLong(h, -20, (IntPtr)(on ? x | 0x80020 : x & ~0x20L));
+        if (on && !lay) SetLayeredWindowAttributes(h, 0, 255, 2);
+    }
+    public static void Raise(IntPtr h) { SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x13); } // no move, no size, no focus
+    public static void Glass(IntPtr h) { var m = new MARGINS { L = -1, R = -1, T = -1, B = -1 }; DwmExtendFrameIntoClientArea(h, ref m); } // black becomes see-through
     public struct RECT { public int L, T, R, B; }
     public struct RAWINPUTDEVICE { public ushort usagePage, usage; public int flags; public IntPtr target; }
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int RegisterWindowMessage(string s);

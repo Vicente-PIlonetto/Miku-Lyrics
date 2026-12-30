@@ -4,12 +4,13 @@
   const host = window.chrome && chrome.webview, on = {}, q = new URLSearchParams(location.search);
   const VIDEOS = { maxima: "dancer-alta.webm", alta: "dancer-alta.webm", media: "dancer-media.webm", leve: "dancer-leve.webm" };
   const quality = VIDEOS[q.get("q")] ? q.get("q") : "alta";
-  window.App = { quality, wallpaper: q.get("modo") === "papel", send: (t, d) => host && host.postMessage(Object.assign({ t }, d)) };
+  window.App = { quality, solo: q.get("parte") === "mina", cut: q.get("corte") === "1", wallpaper: q.get("modo") === "papel", send: (t, d) => host && host.postMessage(Object.assign({ t }, d)) };
   const video = document.getElementById("miku-video"); let noVideo = false, sent = null, view = "tudo";
   // the dances do not come with the source code: without them everything else still works
-  video.addEventListener("error", () => { noVideo = true; if (sent) take.ajustes(sent); });
-  video.src = VIDEOS[quality];
+  video.addEventListener("error", () => { if (App.cut) return location.replace(location.href.replace("&corte=1", "")); noVideo = true; if (sent) take.ajustes(sent); });
+  video.src = App.cut ? "dancer-solo.webm" : VIDEOS[quality]; // cut: just her, without the frame behind
   document.body.classList.add("q-" + quality, App.wallpaper ? "papel" : "janela");
+  if (App.solo) document.documentElement.classList.add("so-mina");
 
   window.wallpaperMediaIntegration = { PLAYBACK_STOPPED: 0, PLAYBACK_PLAYING: 1, PLAYBACK_PAUSED: 2 };
   for (const [name, key] of [["MediaProperties", "props"], ["MediaThumbnail", "thumb"], ["MediaTimeline", "time"], ["MediaPlayback", "state"], ["Audio", "audio"]])
@@ -37,9 +38,11 @@
       for (const k in m.v) p[k] = { value: m.v[k] };
       if (quality === "leve") Object.assign(p, { letterEmphasis: { value: false }, glowStrength: { value: 0 }, mikuGlow: { value: 0 }, artShadow: { value: 40 } });
       if (quality === "media") Object.assign(p, { mikuGlow: { value: 60 } });
+      if (App.cut) p.mikuGlow = { value: 0 };
       wallpaperPropertyListener.applyUserProperties(p);
       const show = p.mostrar ? p.mostrar.value : "tudo", all = !p.garotas || p.garotas.value;
-      const girls = show === "tudo" && all && !noVideo && ["castMiku", "castEllen", "castKiana", "castRina"].some((k) => p[k].value);
+      const here = show === "tudo" || show === "letra" || show === "mina";
+      const girls = here && (p.comGarotas ? p.comGarotas.value : show === "tudo") && all && !noVideo && ["castMiku", "castEllen", "castKiana", "castRina"].some((k) => p[k].value);
       document.body.classList.toggle("sem-minas", !girls); Dance.set("off", !girls);
       document.body.classList.toggle("so-letra", show === "letra"); document.body.classList.toggle("so-capa", show === "capa");
       const still = !!(p.letraFixa && p.letraFixa.value);

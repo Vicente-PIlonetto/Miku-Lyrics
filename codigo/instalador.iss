@@ -1,7 +1,7 @@
 ﻿[Setup]
 AppId={{6E0B7C52-3E0F-4B0B-9E5C-6B1B5A7C9D21}
 AppName=Miku Lyrics
-AppVersion=1.1
+AppVersion=1.2
 AppPublisher=Vicente Pilonetto
 AppCopyright=© 2026 Vicente Pilonetto
 UsePreviousGroup=no

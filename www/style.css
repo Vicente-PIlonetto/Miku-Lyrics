@@ -678,3 +678,8 @@ body.letra-fixa .wg, body.letra-fixa .ltr { transform: none !important; }
 #bg-vivo { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
 body.q-maxima #bg-vivo { display: block; }
 body.q-maxima .bg-cover { display: none; }
+
+/* ---- the dancer alone in a see-through window ---- */
+html.so-mina, html.so-mina body { background: transparent; }
+html.so-mina #bg, html.so-mina #bars, html.so-mina #stage, html.so-mina #engrenagem, html.so-mina #grain { display: none !important; }
+html.so-mina #miku { left: 4vw; bottom: 2vh; height: 92vh; }
