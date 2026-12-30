@@ -16,6 +16,8 @@ OutputDir=..
 OutputBaseFilename=MikuLyrics-Instalador
 #if FileExists(SourcePath + "icone.ico")
 SetupIconFile=icone.ico
+#else
+SetupIconFile=miku.ico
 #endif
 UninstallDisplayIcon={app}\MikuLyrics.exe
 UninstallDisplayName=Miku Lyrics

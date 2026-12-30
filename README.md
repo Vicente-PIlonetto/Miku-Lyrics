@@ -89,6 +89,7 @@ Isso cria o `MikuLyrics.exe` na pasta principal. Para gerar o instalador, instal
 
 - Tela e letras feitas a partir de [Live Lyrics for Wallpaper Engine](https://github.com/am1dreaming/Live-Lyrics-for-Wallpaper-Engine), de am1dreaming (MIT)
 - Exibição: Microsoft Edge WebView2 (licença em `codigo/webview2/LICENSE.txt`)
-- Miku e as outras personagens pertencem aos seus donos. Este projeto é de fã e não tem ligação com eles, nem com o Spotify ou o Wallpaper Engine.
+- Hatsune Miku é uma personagem da [Crypton Future Media](https://piapro.net/intl/en.html). As artes desta página e o ícone foram feitos com IA (Gemini).
+- As outras personagens também pertencem aos seus donos. Este projeto é de fã e não tem ligação com eles, nem com o Spotify ou o Wallpaper Engine.
 
 Código sob a licença [MIT](LICENSE).
